@@ -1302,6 +1302,24 @@ app.post("/api/inspecciones/guardar", async (req,res)=>{
     let fin = toMySQLDatetime(data.fin_limpieza);
     let horaChk = toMySQLDatetime(data.hora_checklist);
 
+    // 5. Evitar duplicados de la misma limpieza cuando dos inspectores envían el checklist al mismo tiempo
+    if (!Number(data.es_decorada) && inicio) {
+      const [dupRows] = await conn.query(
+        `SELECT id, inspector_nombre FROM inspecciones
+         WHERE modulo_id = ? AND habitacion_etiqueta = ? AND fecha = ? AND inicio_limpieza = ? AND rectificado = 0
+         LIMIT 1 FOR UPDATE`,
+        [data.modulo_id, data.habitacion_etiqueta, data.fecha, inicio]
+      );
+      if (dupRows.length) {
+        await conn.rollback();
+        conn.release();
+        return res.status(409).json({
+          ok: false,
+          error: `Esta limpieza ya fue inspeccionada y registrada por ${dupRows[0].inspector_nombre || "otro inspector"} (ID #${dupRows[0].id}). No se permite duplicar el registro.`
+        });
+      }
+    }
+
     // Blindaje de fecha y hora_checklist contra reloj/offset desfasado en teléfonos móviles (ej. pestaña suspendida del día anterior)
     if (!Number(data.es_decorada)) {
       const refDate = (fin || inicio || serverNow).slice(0, 10);

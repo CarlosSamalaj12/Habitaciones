@@ -17,7 +17,7 @@ window.TIME_OFFSET_MS = 0;
 /* =========================
    VERSION CONTROL
    ========================= */
-window.APP_VERSION = "1.3.60";
+window.APP_VERSION = "1.3.65";
 window.__swReg = null;
 window.__updateChecked = false;
 window.LS_SW_UPDATE_DISMISSED = "hk_sw_update_dismissed_v1";
@@ -2002,20 +2002,15 @@ function renderRooms() {
       ? `<div class="decoradaTag" title="Habitacion decorada"><span class="decoradaEmoji" aria-hidden="true">*</span><span class="decoradaText">DECORADA</span></div>`
       : "";
     const activeInsp = activeInspectionsMap.get(k);
-    let inspectorTagHTML = "";
-    const myUserName = String(getSession()?.name || "").trim().toLowerCase();
-    if (room.estado === "inspeccion") {
-      // Solo mostrar si alguien más está dentro en ese preciso momento
-      if (activeInsp && activeInsp.usuario) {
-        const inspName = String(activeInsp.usuario).trim();
-        if (inspName.toLowerCase() !== myUserName) {
-          inspectorTagHTML = `<div class="inspectorTag live" title="Inspeccionando en este momento">🔴 ${inspName}</div>`;
-        }
-      }
-      // Si ya salió del formulario o es el propio usuario, no se muestra ningún nombre
-    }
+    const inspectorTagHTML = "";
     const prioHigh = !!room.prioAlta;
-    const badgeText = (prioHigh && (room.estado === "libre" || room.estado === "lista")) ? "PRIORIDAD" : badge;
+    let badgeText = (prioHigh && (room.estado === "libre" || room.estado === "lista")) ? "PRIORIDAD" : badge;
+    if (room.estado === "inspeccion" && activeInsp && activeInsp.usuario) {
+      const firstName = String(activeInsp.usuario).trim().split(/\s+/)[0].toUpperCase();
+      if (firstName) {
+        badgeText = `INSPECCION<br>🔴 ${firstName}`;
+      }
+    }
     const prioTagHTML = "";
 
     const btn = document.createElement("button");
