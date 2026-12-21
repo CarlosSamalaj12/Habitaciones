@@ -1019,6 +1019,12 @@
               <option value="">Todas</option>
             </select>
           </div>
+          <div class="filterGroup">
+            <label>Tipo Limpieza (opcional)</label>
+            <select id="filtroTipoLimpieza">
+              <option value="">Todos</option>
+            </select>
+          </div>
           <button class="primary" id="btnGenerarPagos" type="button" style="height:38px">Generar Reporte</button>
           <button id="btnExportarExcel" class="success" type="button" style="height:38px;display:none;border-color:rgba(46,229,157,.45);background:linear-gradient(135deg,rgba(46,229,157,.85),rgba(72,240,170,.75));color:#0a1a14">📥 Exportar Excel</button>
         </div>
@@ -1292,6 +1298,24 @@
         });
       } catch (e) {
         toast("Error cargando modulos", false);
+      }
+    }
+
+    async function loadTiposLimpieza() {
+      try {
+        const resp = await apiGET("/api/tipos-limpieza");
+        const tipos = Array.isArray(resp?.data) ? resp.data : [];
+        const sel = $("filtroTipoLimpieza");
+        if (!sel) return;
+        sel.innerHTML = '<option value="">Todos</option>';
+        tipos.forEach(t => {
+          const o = document.createElement("option");
+          o.value = String(t.id);
+          o.textContent = t.nombre || String(t.id);
+          sel.appendChild(o);
+        });
+      } catch (e) {
+        console.warn("Error cargando tipos de limpieza:", e);
       }
     }
 
@@ -1638,6 +1662,10 @@
       }
       if (filterSoloObservaciones) {
         filteredRows = filteredRows.filter(r => r.observaciones && String(r.observaciones).trim().length > 0);
+      }
+      const tipoLimpiezaId = $("filtroTipoLimpieza")?.value || "";
+      if (tipoLimpiezaId) {
+        filteredRows = filteredRows.filter(r => String(r.tipo_limpieza_id) === String(tipoLimpiezaId));
       }
 
       // Agrupar por camarera individual (cada fila ya representa una camarera)
@@ -3258,6 +3286,7 @@
         await Promise.all([
           loadCamareras(),
           loadModulos(),
+        loadTiposLimpieza(),
           loadAmaLlaves()
         ]);
         populateHistModulos();
