@@ -1474,7 +1474,7 @@ app.post("/api/inspecciones/guardar", async (req,res)=>{
     let updatedRoom = null;
     let nextEstado = data.next_estado;
 
-    if (roomId) {
+    if (roomId && !data.es_registro_manual) {
       cur = await fetchOneRoom(roomId, conn);
       const curEstado = String(cur?.estado || "").trim().toLowerCase();
 
