@@ -1246,6 +1246,9 @@ app.post("/api/inspecciones/guardar", async (req,res)=>{
     }
 
     // ===== SEGURO Y VALIDACIÓN ESTRICTA DE INTEGRIDAD DE DATOS =====
+    if (Number(data.es_decorada) === 1 && !data.tipo_limpieza_id) {
+      data.tipo_limpieza_id = 5; // Salida por defecto para decoradas manuales sin tipo
+    }
     if (!Number(data.es_decorada)) {
       // 1. Validar Camarera obligatoria (máximo 3 camareras)
       const numCamareras = Array.isArray(data.camarera_ids) ? data.camarera_ids.filter(Boolean).length : (data.camarera_id ? 1 : 0);
@@ -2209,16 +2212,19 @@ app.get("/api/reportes/historial", requireAuthIfEnabled, async (req,res)=>{
       }
       if (insp.hora_checklist) {
         const familiar = Number(insp.es_familiar) ? " (Familiar)" : "";
-        const decorada = Number(insp.es_decorada) ? " (Decorada)" : "";
+        const isDec = Number(insp.es_decorada) === 1;
+        const camsStr = insp.camareras_nombres || insp.camarera_nombre || "-";
         timeline.push({
           hora: formatTimeStr(insp.hora_checklist),
           timestamp: insp.hora_checklist,
           tipo: "checklist",
-          evento: "INSPECCION COMPLETADA",
-          descripcion: `Inspector: ${insp.inspector_nombre || "-"}${familiar}${decorada}`,
+          evento: isDec ? "HABITACION DECORADA" : "INSPECCION COMPLETADA",
+          descripcion: isDec
+            ? `Camarera: ${camsStr} | Inspector: ${insp.inspector_nombre || "-"}${familiar}`
+            : `Inspector: ${insp.inspector_nombre || "-"}${familiar}`,
           actor: insp.inspector_nombre || "-",
           dept: insp.inspector_dept || "Ama de llaves",
-          color: "#2EE59D"
+          color: isDec ? "#A78BFA" : "#2EE59D"
         });
       }
     });
@@ -2403,6 +2409,14 @@ app.post("/api/inspecciones/actualizar", requireAuthIfEnabled, async (req,res)=>
     if (req.body?.es_familiar !== undefined) {
       updates.push("es_familiar=?");
       params.push(req.body.es_familiar ? 1 : 0);
+    }
+    if (req.body?.es_decorada !== undefined) {
+      updates.push("es_decorada=?");
+      params.push(req.body.es_decorada ? 1 : 0);
+    }
+    if (req.body?.hora_checklist !== undefined && req.body.hora_checklist) {
+      updates.push("hora_checklist=?");
+      params.push(toMySQLDatetime(req.body.hora_checklist));
     }
     if (req.body?.rectificado !== undefined) {
       updates.push("rectificado=?");

@@ -1,4 +1,4 @@
-const CACHE_NAME = "hk-cache-v1.3.66";
+const CACHE_NAME = "hk-cache-v1.3.67";
 const ASSETS = [
   "./",
   "./index.html",

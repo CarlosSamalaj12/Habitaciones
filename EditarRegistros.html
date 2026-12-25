@@ -443,9 +443,43 @@
       });
     }
 
+    let AMAS_LLAVES = [];
+
     async function loadTipos() {
       const data = await apiGET("/api/tipos-limpieza");
       TIPOS = Array.isArray(data?.data) ? data.data : [];
+    }
+
+    async function loadAmasLlaves() {
+      try {
+        const data = await apiGET("/api/amas-llaves");
+        AMAS_LLAVES = Array.isArray(data?.data) ? data.data : [];
+      } catch (e) {
+        AMAS_LLAVES = [];
+      }
+    }
+
+    function buildInspectorOptions(selectedName) {
+      const sel = String(selectedName || '').trim();
+      const names = AMAS_LLAVES.map(a => String(a.nombre || '').trim()).filter(Boolean);
+      if (sel && !names.some(n => n.toLowerCase() === sel.toLowerCase())) {
+        names.unshift(sel);
+      }
+      return '<option value="">Seleccionar...</option>' + names.map(n =>
+        `<option value="${escHtml(n)}" ${n.toLowerCase() === sel.toLowerCase() ? 'selected' : ''}>${escHtml(n)}</option>`
+      ).join('');
+    }
+
+    function buildDecoradaObs({ habitacion, camareras, inspector, tipo, fecha, hora }) {
+      return [
+        `Area: ${habitacion || '-'}`,
+        `Encargada: ${camareras || '-'}`,
+        `Supervisor: ${inspector || '-'}`,
+        `Tipo de limpieza: ${tipo || 'Salida'}`,
+        `Fecha: ${fecha || '-'}`,
+        `Hora: ${hora || '12:00:00'}`,
+        `Checklist: Todos en No Aplica (Decorada).`
+      ].join('\n');
     }
 
     async function cargarHabitacionesEdit(moduloId, selectedHab) {
@@ -533,7 +567,8 @@
       </tr></thead><tbody>`;
 
       rows.forEach(r => {
-        const fam = Number(r.es_familiar) ? '<span class="badge fam">Fam</span>' : '';
+        const fam = (Number(r.es_familiar) ? '<span class="badge fam">Fam</span> ' : '') +
+                    (Number(r.es_decorada) ? '<span class="badge fam" style="background:rgba(167,139,250,.2);color:#C4B5FD;border-color:rgba(167,139,250,.4)">Decorada</span>' : '');
         const obsTrimmed = r.observaciones ? String(r.observaciones).trim() : '';
         const obsHtml = obsTrimmed
           ? `<span title="${escHtml(obsTrimmed)}" style="display:inline-flex;align-items:center;gap:4px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#DDD6FE;font-size:11px;background:rgba(124,58,237,.15);padding:2px 6px;border-radius:6px;border:1px solid rgba(124,58,237,.3)">💬 ${escHtml(obsTrimmed)}</span>`
@@ -606,12 +641,20 @@
     function renderEditor(data) {
       const body = $("editBody");
       const familiarChecked = Number(data.es_familiar) ? 'checked' : '';
+      const decoradaChecked = Number(data.es_decorada) ? 'checked' : '';
       const rectificadoChecked = Number(data.rectificado) ? 'checked' : '';
+      const horaChkVal = data.hora_checklist ? String(data.hora_checklist).slice(11, 19) : '';
       const familiarHtml = `
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0">
-          <input type="checkbox" id="editFamiliar" ${familiarChecked} />
-          <span style="font-size:13px;color:var(--muted)">Habitacion Familiar</span>
-        </label>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0">
+            <input type="checkbox" id="editFamiliar" ${familiarChecked} />
+            <span style="font-size:13px;color:var(--muted)">Habitacion Familiar</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0">
+            <input type="checkbox" id="editDecorada" ${decoradaChecked} />
+            <span style="font-size:13px;color:var(--muted)">Habitacion Decorada</span>
+          </label>
+        </div>
       `;
       const rectificadoHtml = `
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0">
@@ -664,7 +707,11 @@
           </div>
           <div class="editField">
             <label>Inspector</label>
-            <input id="editInspector" type="text" value="${escHtml(data.inspector_nombre || '')}" />
+            <select id="editInspector">${buildInspectorOptions(data.inspector_nombre)}</select>
+          </div>
+          <div class="editField">
+            <label>Hora (Decorada / Checklist)</label>
+            <input id="editHoraDecorada" type="time" step="1" value="${escHtml(horaChkVal)}" />
           </div>
           <div class="editField fullWidth">
             <label>Camarera(s) (quien limpia)</label>
@@ -814,6 +861,19 @@
       const inspector = $("editInspector")?.value.trim();
       const observaciones = $("editObs")?.value.trim();
       const es_familiar = $("editFamiliar")?.checked ? 1 : 0;
+      const es_decorada = $("editDecorada")?.checked ? 1 : 0;
+      const horaDecorada = $("editHoraDecorada")?.value || "";
+      const horaFmt = horaDecorada.length === 5 ? horaDecorada + ':00' : horaDecorada;
+      const obsFinal = (es_decorada && !observaciones)
+        ? buildDecoradaObs({
+            habitacion,
+            camareras: CAMARERAS.filter(c => camarera_ids.includes(Number(c.id))).map(c => c.nombre).join(', '),
+            inspector,
+            tipo: $("editTipo")?.selectedOptions[0]?.textContent || 'Salida',
+            fecha,
+            hora: horaFmt || '12:00:00'
+          })
+        : observaciones;
       const rectificado = $("editRectificado")?.checked ? 1 : 0;
       const motivo = $("editMotivo")?.value.trim();
 
@@ -824,8 +884,10 @@
       payload.camarera_ids = camarera_ids;
       payload.tipo_limpieza_id = tipo_limpieza_id ? Number(tipo_limpieza_id) : null;
       payload.inspector_nombre = inspector || '';
-      payload.observaciones = observaciones || '';
+      payload.observaciones = obsFinal || '';
       payload.es_familiar = es_familiar;
+      payload.es_decorada = es_decorada;
+      if (horaFmt) payload.hora_checklist = `${fecha} ${horaFmt}`;
       payload.rectificado = rectificado;
       payload.motivo_rectificacion = motivo || '';
 
@@ -921,10 +983,16 @@
       sub.textContent = "Agregar inspeccion faltante";
 
       const familiarHtml = `
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0">
-          <input type="checkbox" id="editFamiliar" />
-          <span style="font-size:13px;color:var(--muted)">Habitacion Familiar</span>
-        </label>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0">
+            <input type="checkbox" id="editFamiliar" />
+            <span style="font-size:13px;color:var(--muted)">Habitacion Familiar</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 0">
+            <input type="checkbox" id="editDecorada" />
+            <span style="font-size:13px;color:var(--muted)">Habitacion Decorada</span>
+          </label>
+        </div>
       `;
 
       body.innerHTML = `
@@ -959,7 +1027,11 @@
           </div>
           <div class="editField">
             <label>Inspector</label>
-            <input id="editInspector" type="text" placeholder="Nombre del inspector" />
+            <select id="editInspector">${buildInspectorOptions('')}</select>
+          </div>
+          <div class="editField">
+            <label>Hora (Decorada / Checklist)</label>
+            <input id="editHoraDecorada" type="time" step="1" value="12:00:00" />
           </div>
           <div class="editField fullWidth">
             <label>Camarera(s) (quien limpia)</label>
@@ -1022,6 +1094,7 @@
       const inspector_nombre = $("editInspector")?.value.trim();
       const observaciones = $("editObs")?.value.trim();
       const es_familiar = $("editFamiliar")?.checked ? 1 : 0;
+      const es_decorada = $("editDecorada")?.checked ? 1 : 0;
 
       if (!modulo_id || !habitacion_etiqueta || !fecha) {
         toast("Modulo, habitacion y fecha son obligatorios", false);
@@ -1036,8 +1109,19 @@
         camarera_ids: camarera_ids.length ? camarera_ids : undefined,
         tipo_limpieza_id: tipo_limpieza_id ? Number(tipo_limpieza_id) : undefined,
         inspector_nombre: inspector_nombre || '',
-        observaciones: observaciones || '',
-        es_familiar: !!es_familiar
+        observaciones: (es_decorada && !observaciones)
+          ? buildDecoradaObs({
+              habitacion: habitacion_etiqueta,
+              camareras: CAMARERAS.filter(c => camarera_ids.includes(Number(c.id))).map(c => c.nombre).join(', '),
+              inspector: inspector_nombre,
+              tipo: $("editTipo")?.selectedOptions[0]?.textContent || 'Salida',
+              fecha,
+              hora: ($("editHoraDecorada")?.value || "12:00:00").length === 5 ? ($("editHoraDecorada")?.value + ':00') : ($("editHoraDecorada")?.value || "12:00:00")
+            })
+          : (observaciones || ''),
+        hora_checklist: es_decorada ? `${fecha} ${($("editHoraDecorada")?.value || "12:00:00").length === 5 ? ($("editHoraDecorada")?.value + ':00') : ($("editHoraDecorada")?.value || "12:00:00")}` : undefined,
+        es_familiar: !!es_familiar,
+        es_decorada: es_decorada ? 1 : 0
       };
 
       const btn = $("btnGuardarNuevo") || $("btnGuardarEdit");
@@ -1091,7 +1175,8 @@
         await Promise.all([
           loadCamareras(),
           loadModulos(),
-          loadTipos()
+          loadTipos(),
+        loadAmasLlaves()
         ]);
 
         if (FROM_REPORTES && RETURN_DESDE && $("filtroDesde")) {
